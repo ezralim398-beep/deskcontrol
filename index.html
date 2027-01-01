@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>micro:bit 专注宠物控制器</title>
+  <title>micro:bit 专注宠物控制器（桌面稳健版）</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -33,7 +33,7 @@
     }
 
     .container {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
       display: grid;
       gap: 14px;
@@ -94,13 +94,6 @@
       margin-top: 12px;
     }
 
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 10px;
-    }
-
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -115,7 +108,7 @@
       margin-top: 10px;
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 560px) {
       .grid-3, .grid-4 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -202,7 +195,7 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px;
-      height: 150px;
+      height: 175px;
       overflow-y: auto;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.8rem;
@@ -219,7 +212,7 @@
       <div class="header-row">
         <div>
           <h1>micro:bit V2 专注宠物控制器</h1>
-          <div class="sub">对齐当前固件：眼睛转动 · 灵敏开关灯 · 摸金标笑脸+转圈 · 拍掌笑 · 无心情日记</div>
+          <div class="sub">桌面端稳健版：自动写入回退 · 20字节分片 · 超时重传 · 实时回执追踪</div>
         </div>
         <div class="status-pill">
           <span id="statusDot" class="dot"></span>
@@ -294,10 +287,9 @@
   </div>
 
   <script>
-    // Nordic UART Service UUIDs
     const UART_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-    const UART_RX_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // Write to micro:bit
-    const UART_TX_CHAR_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"; // Notify from micro:bit
+    const UART_RX_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_TX_CHAR_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 
     let bleDevice = null;
     let bleRxChar = null;
@@ -315,8 +307,10 @@
     let pomodoroCount = 0;
     let localCountdownTimer = null;
 
-    // 串行发送队列，防止快速连点造成 BLE / 串口并发写入冲突
     let writeQueue = Promise.resolve();
+    let pendingAckTimer = null;
+    let lastAwaitingCmd = null;
+    let retryCount = 0;
 
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
@@ -368,6 +362,37 @@
       }
     }
 
+    function clearAckWatch() {
+      if (pendingAckTimer) {
+        clearTimeout(pendingAckTimer);
+        pendingAckTimer = null;
+      }
+      lastAwaitingCmd = null;
+      retryCount = 0;
+    }
+
+    function armAckWatch(cmd) {
+      clearAckWatch();
+      lastAwaitingCmd = cmd;
+      retryCount = 0;
+
+      pendingAckTimer = setTimeout(async function onTimeout() {
+        if (!lastAwaitingCmd || !isAnyConnected()) {
+          clearAckWatch();
+          return;
+        }
+        if (retryCount < 2) {
+          retryCount += 1;
+          appendLog(`未收到回执，自动重发 (${retryCount}/2): ${lastAwaitingCmd}`);
+          await rawWriteCommand(lastAwaitingCmd);
+          pendingAckTimer = setTimeout(onTimeout, 1500);
+        } else {
+          appendLog(`警告：指令 ${lastAwaitingCmd} 多次未收到回执，请检查设备状态或系统蓝牙配对`);
+          clearAckWatch();
+        }
+      }, 1500);
+    }
+
     function isAnyConnected() {
       return Boolean(bleRxChar || serialWriter);
     }
@@ -388,6 +413,10 @@
       const line = rawLine.replace(/\r/g, "").trim();
       if (!line) return;
       appendLog(`<- ${line}`);
+
+      if (line === "PONG" || line.startsWith("OK:") || line.startsWith("STATE:") || line.startsWith("FOCUS:") || line.startsWith("TIME:")) {
+        clearAckWatch();
+      }
 
       if (line === "PONG") {
         appendLog("链路正常：收到 micro:bit PONG 回应");
@@ -410,7 +439,6 @@
           renderTimerUI();
         }
       } else if (line.startsWith("STATE:")) {
-        // Format: STATE:running=0,rem=1500,pomo=0
         const parts = line.slice("STATE:".length).split(",");
         for (const p of parts) {
           const [k, v] = p.split("=");
@@ -440,28 +468,75 @@
       }
     }
 
-    function sendCommand(cmd) {
+    async function writeBleBytesWithFallback(chunkBytes) {
+      if (!bleRxChar) return;
+      const canNoResp =
+        typeof bleRxChar.writeValueWithoutResponse === "function" &&
+        bleRxChar.properties &&
+        bleRxChar.properties.writeWithoutResponse;
+
+      if (canNoResp) {
+        try {
+          await bleRxChar.writeValueWithoutResponse(chunkBytes);
+          return;
+        } catch (errNoResp) {
+          if (typeof bleRxChar.writeValue === "function") {
+            await bleRxChar.writeValue(chunkBytes);
+            return;
+          }
+          throw errNoResp;
+        }
+      }
+
+      try {
+        await bleRxChar.writeValue(chunkBytes);
+      } catch (errResp) {
+        if (typeof bleRxChar.writeValueWithoutResponse === "function") {
+          await bleRxChar.writeValueWithoutResponse(chunkBytes);
+          return;
+        }
+        throw errResp;
+      }
+    }
+
+    async function rawWriteCommand(cleanCmd) {
+      const payload = `${cleanCmd}\n`;
+      if (!isAnyConnected()) {
+        appendLog("尚未连接设备");
+        return;
+      }
+      const encoder = new TextEncoder();
+      const encoded = encoder.encode(payload);
+
+      if (bleRxChar) {
+        const chunkSize = 20;
+        for (let offset = 0; offset < encoded.length; offset += chunkSize) {
+          const slice = encoded.slice(offset, offset + chunkSize);
+          await writeBleBytesWithFallback(slice);
+          if (offset + chunkSize < encoded.length) {
+            await new Promise((r) => setTimeout(r, 25));
+          }
+        }
+      }
+
+      if (serialWriter) {
+        await serialWriter.write(encoded);
+      }
+    }
+
+    function sendCommand(cmd, expectAck = true) {
       const cleanCmd = cmd.trim();
       if (!cleanCmd) return Promise.resolve();
 
       writeQueue = writeQueue.then(async () => {
-        const payload = `${cleanCmd}\n`;
-        if (!isAnyConnected()) {
-          appendLog("尚未连接设备");
-          return;
-        }
         try {
-          const encoder = new TextEncoder();
-          const encoded = encoder.encode(payload);
-          if (bleRxChar) {
-            await bleRxChar.writeValue(encoded);
-          }
-          if (serialWriter) {
-            await serialWriter.write(encoded);
-          }
+          await rawWriteCommand(cleanCmd);
           appendLog(`-> ${cleanCmd}`);
+          if (expectAck) {
+            armAckWatch(cleanCmd);
+          }
         } catch (err) {
-          appendLog(`发送失败 (${cleanCmd}): ${err.message || err}`);
+          appendLog(`发送失败 (${cleanCmd}): ${err && err.message ? err.message : err}`);
         }
       });
 
@@ -470,11 +545,12 @@
 
     async function connectBle() {
       if (!navigator.bluetooth) {
-        appendLog("当前浏览器不支持 Web Bluetooth（请使用支持 Web Bluetooth 的 HTTPS 页面或浏览器）");
+        appendLog("当前浏览器不支持 Web Bluetooth（建议使用桌面端 Chrome / Edge 通过 HTTPS 访问）");
         return;
       }
       try {
-        appendLog("正在扫描 micro:bit 蓝牙广播...");
+        clearAckWatch();
+        appendLog("1/5 正在扫描 micro:bit 蓝牙广播...");
         bleDevice = await navigator.bluetooth.requestDevice({
           filters: [{ namePrefix: "BBC micro:bit" }],
           optionalServices: [UART_SERVICE_UUID]
@@ -484,25 +560,36 @@
           bleRxChar = null;
           bleTxChar = null;
           bleLineBuffer = "";
-          appendLog("蓝牙连接已断开");
+          clearAckWatch();
+          appendLog("蓝牙连接已断开（GATT disconnected）");
           setConnectionUI(serialWriter ? "已连接 USB 串口" : "未连接");
         });
 
-        appendLog(`已找到 ${bleDevice.name || "BBC micro:bit"}，正在建立 GATT 连接...`);
+        appendLog(`2/5 已选择 ${bleDevice.name || "BBC micro:bit"}，正在连接 GATT...`);
         const server = await bleDevice.gatt.connect();
+
+        appendLog("3/5 正在获取 UART 服务...");
         const service = await server.getPrimaryService(UART_SERVICE_UUID);
+
+        appendLog("4/5 正在获取 RX / TX 特征值...");
         bleRxChar = await service.getCharacteristic(UART_RX_CHAR_UUID);
         bleTxChar = await service.getCharacteristic(UART_TX_CHAR_UUID);
 
+        appendLog("5/5 正在开启 TX 通知...");
         await bleTxChar.startNotifications();
         bleTxChar.addEventListener("characteristicvaluechanged", onBleNotify);
 
         setConnectionUI(`已连接 BLE (${bleDevice.name || "micro:bit"})`);
         appendLog(`蓝牙 UART 就绪：${bleDevice.name || "micro:bit"}`);
-        await sendCommand("PING");
-        await sendCommand("STATUS");
+        await sendCommand("PING", true);
+        await sendCommand("STATUS", true);
       } catch (err) {
-        appendLog(`蓝牙连接失败：${err.message || err}`);
+        bleRxChar = null;
+        bleTxChar = null;
+        clearAckWatch();
+        setConnectionUI(serialWriter ? "已连接 USB 串口" : "未连接");
+        appendLog(`蓝牙流程中断：${err && err.message ? err.message : err}`);
+        appendLog("提示：若报 GATT operation not permitted，请先在电脑系统蓝牙里取消配对 BBC micro:bit 后重连。");
       }
     }
 
@@ -541,20 +628,22 @@
         return;
       }
       try {
+        clearAckWatch();
         serialPort = await navigator.serial.requestPort();
         await serialPort.open({ baudRate: 115200 });
         serialWriter = serialPort.writable.getWriter();
         setConnectionUI("已连接 USB 串口");
         appendLog("USB 串口已连接 (115200)");
         readSerialLoop();
-        await sendCommand("PING");
-        await sendCommand("STATUS");
+        await sendCommand("PING", true);
+        await sendCommand("STATUS", true);
       } catch (err) {
-        appendLog(`串口连接失败：${err.message || err}`);
+        appendLog(`串口连接失败：${err && err.message ? err.message : err}`);
       }
     }
 
     async function disconnectAll() {
+      clearAckWatch();
       syncLocalCountdown(false);
       isRunning = false;
       renderTimerUI();
@@ -589,8 +678,8 @@
     btnBleConnect.addEventListener("click", connectBle);
     btnSerialConnect.addEventListener("click", connectSerial);
     btnDisconnect.addEventListener("click", disconnectAll);
-    btnPing.addEventListener("click", () => sendCommand("PING"));
-    btnStatus.addEventListener("click", () => sendCommand("STATUS"));
+    btnPing.addEventListener("click", () => sendCommand("PING", true));
+    btnStatus.addEventListener("click", () => sendCommand("STATUS", true));
     btnClearLog.addEventListener("click", () => {
       logBox.textContent = "";
     });
@@ -598,7 +687,7 @@
     ctrlButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const cmd = btn.getAttribute("data-cmd");
-        if (cmd) sendCommand(cmd);
+        if (cmd) sendCommand(cmd, true);
       });
     });
 
