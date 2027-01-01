@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>micro:bit 专注宠物控制器（桌面稳健版）</title>
+  <title>micro:bit 专注宠物控制器</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -12,17 +12,13 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #f59e0b;
-      --accent-2: #38bdf8;
+      --info: #38bdf8;
       --ok: #22c55e;
       --warn: #ef4444;
       --border: rgba(255, 255, 255, 0.08);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -54,16 +50,8 @@
       gap: 10px;
     }
 
-    h1 {
-      font-size: 1.15rem;
-      font-weight: 700;
-    }
-
-    .sub {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-top: 4px;
-    }
+    h1 { font-size: 1.15rem; font-weight: 700; }
+    .sub { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
 
     .status-pill {
       display: inline-flex;
@@ -83,15 +71,35 @@
       background: var(--warn);
     }
 
-    .dot.connected {
-      background: var(--ok);
-    }
+    .dot.connected { background: var(--ok); }
 
     .btn-row {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 12px;
+    }
+
+    .msg-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: #090d16;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
     }
 
     .grid-3 {
@@ -109,9 +117,7 @@
     }
 
     @media (max-width: 560px) {
-      .grid-3, .grid-4 {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     button {
@@ -123,49 +129,15 @@
       font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
     }
 
-    button:hover:not(:disabled) {
-      background: #334155;
-    }
+    button:hover:not(:disabled) { background: #334155; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #0f172a; border-color: transparent; }
+    button.info { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+    button.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
 
-    button:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    button.primary {
-      background: var(--accent);
-      color: #0f172a;
-      border-color: transparent;
-    }
-
-    button.primary:hover:not(:disabled) {
-      background: #fbbf24;
-    }
-
-    button.info {
-      background: rgba(56, 189, 248, 0.16);
-      border-color: rgba(56, 189, 248, 0.35);
-      color: #7dd3fc;
-    }
-
-    button.danger {
-      background: rgba(239, 68, 68, 0.16);
-      border-color: rgba(239, 68, 68, 0.35);
-      color: #fca5a5;
-    }
-
-    .section-title {
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: #e2e8f0;
-    }
+    .section-title { font-size: 0.92rem; font-weight: 700; color: #e2e8f0; }
 
     .timer-box {
       display: flex;
@@ -184,18 +156,14 @@
       color: var(--accent);
     }
 
-    .timer-meta {
-      font-size: 0.85rem;
-      color: var(--muted);
-      text-align: right;
-    }
+    .timer-meta { font-size: 0.85rem; color: var(--muted); text-align: right; }
 
     .log-box {
       background: #090d16;
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px;
-      height: 175px;
+      height: 180px;
       overflow-y: auto;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.8rem;
@@ -212,7 +180,7 @@
       <div class="header-row">
         <div>
           <h1>micro:bit V2 专注宠物控制器</h1>
-          <div class="sub">桌面端稳健版：自动写入回退 · 20字节分片 · 超时重传 · 实时回执追踪</div>
+          <div class="sub">BLE 蓝牙 + USB 串口 · 队列写入 · 自动重传 · 实时状态同步</div>
         </div>
         <div class="status-pill">
           <span id="statusDot" class="dot"></span>
@@ -226,6 +194,15 @@
         <button id="btnDisconnect" class="danger" disabled>断开连接</button>
         <button id="btnPing" class="ctrl" disabled>PING 测试</button>
         <button id="btnStatus" class="ctrl" disabled>刷新状态</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">传送英文到 micro:bit 屏幕</div>
+      <div class="sub">支持英文字母、数字与常见符号（自动转为大写显示，最多 24 个字符）</div>
+      <div class="msg-row">
+        <input id="msgInput" type="text" maxlength="24" placeholder="输入英文字，例如：HELLO 或 GOOD JOB" />
+        <button id="btnSendMsg" class="primary ctrl" disabled>发送英文</button>
       </div>
     </div>
 
@@ -265,15 +242,14 @@
     </div>
 
     <div class="card">
-      <div class="section-title">眼部姿态 (POSE 0–6)</div>
-      <div class="grid-4">
+      <div class="section-title">眼部姿态 (POSE 0–5)</div>
+      <div class="grid-3">
         <button class="ctrl" data-cmd="POSE:0" disabled>0 居中</button>
         <button class="ctrl" data-cmd="POSE:1" disabled>1 看上</button>
         <button class="ctrl" data-cmd="POSE:2" disabled>2 看下</button>
         <button class="ctrl" data-cmd="POSE:3" disabled>3 偏左</button>
         <button class="ctrl" data-cmd="POSE:4" disabled>4 偏右</button>
         <button class="ctrl" data-cmd="POSE:5" disabled>5 闭眼</button>
-        <button class="ctrl" data-cmd="POSE:6" disabled>6 疲惫</button>
       </div>
     </div>
 
@@ -318,6 +294,8 @@
     const runStateText = document.getElementById("runStateText");
     const pomoText = document.getElementById("pomoText");
     const logBox = document.getElementById("logBox");
+    const msgInput = document.getElementById("msgInput");
+    const btnSendMsg = document.getElementById("btnSendMsg");
 
     const btnBleConnect = document.getElementById("btnBleConnect");
     const btnSerialConnect = document.getElementById("btnSerialConnect");
@@ -371,7 +349,7 @@
       retryCount = 0;
     }
 
-    function armAckWatch(cmd) {
+    function armAckWatch(cmd, timeoutMs = 1500) {
       clearAckWatch();
       lastAwaitingCmd = cmd;
       retryCount = 0;
@@ -385,12 +363,12 @@
           retryCount += 1;
           appendLog(`未收到回执，自动重发 (${retryCount}/2): ${lastAwaitingCmd}`);
           await rawWriteCommand(lastAwaitingCmd);
-          pendingAckTimer = setTimeout(onTimeout, 1500);
+          pendingAckTimer = setTimeout(onTimeout, timeoutMs);
         } else {
-          appendLog(`警告：指令 ${lastAwaitingCmd} 多次未收到回执，请检查设备状态或系统蓝牙配对`);
+          appendLog(`警告：指令 ${lastAwaitingCmd} 多次未收到回执`);
           clearAckWatch();
         }
-      }, 1500);
+      }, timeoutMs);
     }
 
     function isAnyConnected() {
@@ -404,9 +382,7 @@
       btnDisconnect.disabled = !connected;
       btnPing.disabled = !connected;
       btnStatus.disabled = !connected;
-      ctrlButtons.forEach((b) => {
-        b.disabled = !connected;
-      });
+      ctrlButtons.forEach((b) => { b.disabled = !connected; });
     }
 
     function handleIncomingLine(rawLine) {
@@ -414,7 +390,14 @@
       if (!line) return;
       appendLog(`<- ${line}`);
 
-      if (line === "PONG" || line.startsWith("OK:") || line.startsWith("STATE:") || line.startsWith("FOCUS:") || line.startsWith("TIME:")) {
+      if (
+        line === "PONG" ||
+        line.startsWith("OK:") ||
+        line.startsWith("STATE:") ||
+        line.startsWith("FOCUS:") ||
+        line.startsWith("TIME:") ||
+        line.startsWith("ERR:")
+      ) {
         clearAckWatch();
       }
 
@@ -524,7 +507,7 @@
       }
     }
 
-    function sendCommand(cmd, expectAck = true) {
+    function sendCommand(cmd, expectAck = true, ackTimeoutMs = 1500) {
       const cleanCmd = cmd.trim();
       if (!cleanCmd) return Promise.resolve();
 
@@ -533,7 +516,7 @@
           await rawWriteCommand(cleanCmd);
           appendLog(`-> ${cleanCmd}`);
           if (expectAck) {
-            armAckWatch(cleanCmd);
+            armAckWatch(cleanCmd, ackTimeoutMs);
           }
         } catch (err) {
           appendLog(`发送失败 (${cleanCmd}): ${err && err.message ? err.message : err}`);
@@ -541,6 +524,24 @@
       });
 
       return writeQueue;
+    }
+
+    function sanitizeEnglishMessage(raw) {
+      return raw
+        .replace(/[^A-Za-z0-9 .,!?-]/g, "")
+        .toUpperCase()
+        .trim()
+        .slice(0, 24);
+    }
+
+    function sendEnglishMessage() {
+      const cleaned = sanitizeEnglishMessage(msgInput.value);
+      if (!cleaned) {
+        appendLog("请输入有效的英文字母或数字（最多 24 个字符）");
+        return;
+      }
+      sendCommand(`MSG:${cleaned}`, true, 5000);
+      msgInput.value = "";
     }
 
     async function connectBle() {
@@ -589,7 +590,6 @@
         clearAckWatch();
         setConnectionUI(serialWriter ? "已连接 USB 串口" : "未连接");
         appendLog(`蓝牙流程中断：${err && err.message ? err.message : err}`);
-        appendLog("提示：若报 GATT operation not permitted，请先在电脑系统蓝牙里取消配对 BBC micro:bit 后重连。");
       }
     }
 
@@ -649,9 +649,7 @@
       renderTimerUI();
 
       if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-        try {
-          bleDevice.gatt.disconnect();
-        } catch (_) {}
+        try { bleDevice.gatt.disconnect(); } catch (_) {}
       }
       bleRxChar = null;
       bleTxChar = null;
@@ -661,9 +659,7 @@
         try { await serialReader.cancel(); } catch (_) {}
       }
       if (serialWriter) {
-        try {
-          serialWriter.releaseLock();
-        } catch (_) {}
+        try { serialWriter.releaseLock(); } catch (_) {}
         serialWriter = null;
       }
       if (serialPort) {
@@ -680,9 +676,13 @@
     btnDisconnect.addEventListener("click", disconnectAll);
     btnPing.addEventListener("click", () => sendCommand("PING", true));
     btnStatus.addEventListener("click", () => sendCommand("STATUS", true));
-    btnClearLog.addEventListener("click", () => {
-      logBox.textContent = "";
+    btnSendMsg.addEventListener("click", sendEnglishMessage);
+    msgInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !btnSendMsg.disabled) {
+        sendEnglishMessage();
+      }
     });
+    btnClearLog.addEventListener("click", () => { logBox.textContent = ""; });
 
     ctrlButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
