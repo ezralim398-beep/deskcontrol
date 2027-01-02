@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>micro:bit 专注宠物控制器</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --info: #38bdf8;
+      --ok: #22c55e;
+      --warn: #ef4444;
+      --border: rgba(255, 255, 255, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    h1 { font-size: 1.15rem; font-weight: 700; }
+    .sub { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+
+    .dot.connected { background: var(--ok); }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .msg-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: #090d16;
+      color: var(--text);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 0.95rem;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    button {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) { background: #334155; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #0f172a; border-color: transparent; }
+    button.info { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+    button.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+
+    .section-title { font-size: 0.95rem; font-weight: 700; color: #e2e8f0; }
+
+    .timer-box {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 10px;
+    }
+
+    .timer-value {
+      font-size: 1.8rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+
+    .timer-meta { font-size: 0.85rem; color: var(--muted); text-align: right; }
+
+    .log-box {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 180px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+      margin-top: 10px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header-row">
+        <div>
+          <h1>micro:bit V2 专注宠物控制器</h1>
+          <div class="sub">BLE 蓝牙 + USB 串口 · 队列写入 · 自动重传 · 实时状态同步</div>
+        </div>
+        <div class="status-pill">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">未连接</span>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btnBleConnect" class="primary">连接蓝牙 (BLE UART)</button>
+        <button id="btnSerialConnect" class="info">连接 USB 串口</button>
+        <button id="btnDisconnect" class="danger" disabled>断开连接</button>
+        <button id="btnPing" class="ctrl" disabled>PING 测试</button>
+        <button id="btnStatus" class="ctrl" disabled>刷新状态</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">发送消息输入栏</div>
+      <div class="sub">点击下方输入栏打入要传出的消息（支持英文字母、数字、空格与常见符号，最多 14 个字符），再按“发送”</div>
+      <div class="msg-row">
+        <input
+          id="msgInput"
+          type="text"
+          maxlength="14"
+          placeholder="点这里输入要传出的消息，例如：HELLO WORLD"
+          autocomplete="off"
+        />
+        <button id="btnSendMsg" class="primary ctrl" disabled>发送</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">专注计时与模式</div>
+      <div class="timer-box">
+        <div>
+          <div style="font-size: 0.8rem; color: var(--muted);">剩余时间</div>
+          <div id="remainingText" class="timer-value">25:00</div>
+        </div>
+        <div class="timer-meta">
+          <div>状态：<strong id="runStateText">眼睛模式</strong></div>
+          <div>已完成番茄：<strong id="pomoText">0</strong></div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <button class="primary ctrl" data-cmd="TIMER:START" disabled>开始专注</button>
+        <button class="ctrl" data-cmd="TIMER:STOP" disabled>暂停 / 停止</button>
+        <button class="ctrl" data-cmd="TIMER:RESET" disabled>重置计时</button>
+      </div>
+      <div class="grid-3">
+        <button class="ctrl" data-cmd="MODE:EYE" disabled>回到眼睛模式</button>
+        <button class="ctrl" data-cmd="SLEEP" disabled>进入休眠</button>
+        <button class="ctrl" data-cmd="WAKE" disabled>唤醒</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">宠物互动与音频</div>
+      <div class="grid-4">
+        <button class="ctrl" data-cmd="PET" disabled>抚摸 (笑+转圈)</button>
+        <button class="ctrl" data-cmd="FEED" disabled>喂食动画</button>
+        <button class="ctrl" data-cmd="TRICK:SPIN" disabled>单独转圈</button>
+        <button class="ctrl" data-cmd="MUTE:TOGGLE" disabled>切换静音</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">眼部姿态 (POSE 0–5)</div>
+      <div class="grid-3">
+        <button class="ctrl" data-cmd="POSE:0" disabled>0 居中</button>
+        <button class="ctrl" data-cmd="POSE:1" disabled>1 看上</button>
+        <button class="ctrl" data-cmd="POSE:2" disabled>2 看下</button>
+        <button class="ctrl" data-cmd="POSE:3" disabled>3 偏左</button>
+        <button class="ctrl" data-cmd="POSE:4" disabled>4 偏右</button>
+        <button class="ctrl" data-cmd="POSE:5" disabled>5 闭眼</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="header-row">
+        <div class="section-title">通信日志</div>
+        <button id="btnClearLog" style="padding: 5px 10px; font-size: 0.8rem;">清空日志</button>
+      </div>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </div>
+
+  <script>
+    const UART_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_RX_CHAR_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_TX_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+
+    let bleDevice = null;
+    let bleRxChar = null;
+    let bleTxChar = null;
+    let bleLineBuffer = "";
+
+    let serialPort = null;
+    let serialWriter = null;
+    let serialReader = null;
+    let serialKeepReading = false;
+    let serialLineBuffer = "";
+
+    let remainingSec = 25 * 60;
+    let isRunning = false;
+    let pomodoroCount = 0;
+    let localCountdownTimer = null;
+
+    let writeQueue = Promise.resolve();
+    let pendingAckTimer = null;
+    let lastAwaitingCmd = null;
+    let retryCount = 0;
+
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const remainingText = document.getElementById("remainingText");
+    const runStateText = document.getElementById("runStateText");
+    const pomoText = document.getElementById("pomoText");
+    const logBox = document.getElementById("logBox");
+    const msgInput = document.getElementById("msgInput");
+    const btnSendMsg = document.getElementById("btnSendMsg");
+
+    const btnBleConnect = document.getElementById("btnBleConnect");
+    const btnSerialConnect = document.getElementById("btnSerialConnect");
+    const btnDisconnect = document.getElementById("btnDisconnect");
+    const btnPing = document.getElementById("btnPing");
+    const btnStatus = document.getElementById("btnStatus");
+    const btnClearLog = document.getElementById("btnClearLog");
+    const ctrlButtons = Array.from(document.querySelectorAll("button.ctrl"));
+
+    function appendLog(msg) {
+      const now = new Date();
+      const ts = now.toTimeString().slice(0, 8);
+      logBox.textContent += `[${ts}] ${msg}\n`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    }
+
+    function renderTimerUI() {
+      remainingText.textContent = formatTime(remainingSec);
+      runStateText.textContent = isRunning ? "专注计时中" : "眼睛模式";
+      pomoText.textContent = String(pomodoroCount);
+    }
+
+    function syncLocalCountdown(active) {
+      if (localCountdownTimer) {
+        clearInterval(localCountdownTimer);
+        localCountdownTimer = null;
+      }
+      if (active) {
+        localCountdownTimer = setInterval(() => {
+          if (remainingSec > 0) {
+            remainingSec -= 1;
+            renderTimerUI();
+          }
+        }, 1000);
+      }
+    }
+
+    function clearAckWatch() {
+      if (pendingAckTimer) {
+        clearTimeout(pendingAckTimer);
+        pendingAckTimer = null;
+      }
+      lastAwaitingCmd = null;
+      retryCount = 0;
+    }
+
+    function armAckWatch(cmd, timeoutMs = 1500) {
+      clearAckWatch();
+      lastAwaitingCmd = cmd;
+      retryCount = 0;
+
+      pendingAckTimer = setTimeout(async function onTimeout() {
+        if (!lastAwaitingCmd || !isAnyConnected()) {
+          clearAckWatch();
+          return;
+        }
+        if (retryCount < 2) {
+          retryCount += 1;
+          appendLog(`未收到回执，自动重发 (${retryCount}/2): ${lastAwaitingCmd}`);
+          await rawWriteCommand(lastAwaitingCmd);
+          pendingAckTimer = setTimeout(onTimeout, timeoutMs);
+        } else {
+          appendLog(`警告：指令 ${lastAwaitingCmd} 多次未收到回执`);
+          clearAckWatch();
+        }
+      }, timeoutMs);
+    }
+
+    function isAnyConnected() {
+      return Boolean(bleRxChar || serialWriter);
+    }
+
+    function setConnectionUI(modeLabel) {
+      const connected = isAnyConnected();
+      statusDot.classList.toggle("connected", connected);
+      statusText.textContent = connected ? modeLabel : "未连接";
+      btnDisconnect.disabled = !connected;
+      btnPing.disabled = !connected;
+      btnStatus.disabled = !connected;
+      ctrlButtons.forEach((b) => { b.disabled = !connected; });
+    }
+
+    function handleIncomingLine(rawLine) {
+      const line = rawLine.replace(/\r/g, "").trim();
+      if (!line) return;
+      appendLog(`<- ${line}`);
+
+      if (
+        line === "PONG" ||
+        line.startsWith("OK:") ||
+        line.startsWith("STATE:") ||
+        line.startsWith("FOCUS:") ||
+        line.startsWith("TIME:") ||
+        line.startsWith("ERR:")
+      ) {
+        clearAckWatch();
+      }
+
+      if (line === "PONG") {
+        appendLog("链路正常：收到 micro:bit PONG 回应");
+      } else if (line.startsWith("FOCUS:ON:")) {
+        const val = parseInt(line.slice("FOCUS:ON:".length), 10);
+        if (!Number.isNaN(val)) remainingSec = val;
+        isRunning = true;
+        syncLocalCountdown(true);
+        renderTimerUI();
+      } else if (line === "FOCUS:OFF") {
+        isRunning = false;
+        syncLocalCountdown(false);
+        renderTimerUI();
+      } else if (line.startsWith("TIME:")) {
+        const val = parseInt(line.slice("TIME:".length), 10);
+        if (!Number.isNaN(val)) {
+          remainingSec = val;
+          isRunning = true;
+          syncLocalCountdown(true);
+          renderTimerUI();
+        }
+      } else if (line.startsWith("STATE:")) {
+        const parts = line.slice("STATE:".length).split(",");
+        for (const p of parts) {
+          const [k, v] = p.split("=");
+          if (k === "running") isRunning = v === "1";
+          if (k === "rem") {
+            const n = parseInt(v, 10);
+            if (!Number.isNaN(n)) remainingSec = n;
+          }
+          if (k === "pomo") {
+            const n = parseInt(v, 10);
+            if (!Number.isNaN(n)) pomodoroCount = n;
+          }
+        }
+        syncLocalCountdown(isRunning);
+        renderTimerUI();
+      }
+    }
+
+    function onBleNotify(event) {
+      const decoder = new TextDecoder();
+      const chunk = decoder.decode(event.target.value);
+      bleLineBuffer += chunk;
+      const lines = bleLineBuffer.split("\n");
+      bleLineBuffer = lines.pop() || "";
+      for (const l of lines) {
+        handleIncomingLine(l);
+      }
+    }
+
+    async function writeBleBytesWithFallback(chunkBytes) {
+      if (!bleRxChar) return;
+      const canNoResp =
+        typeof bleRxChar.writeValueWithoutResponse === "function" &&
+        bleRxChar.properties &&
+        bleRxChar.properties.writeWithoutResponse;
+
+      if (canNoResp) {
+        try {
+          await bleRxChar.writeValueWithoutResponse(chunkBytes);
+          return;
+        } catch (errNoResp) {
+          if (typeof bleRxChar.writeValue === "function") {
+            await bleRxChar.writeValue(chunkBytes);
+            return;
+          }
+          throw errNoResp;
+        }
+      }
+
+      try {
+        await bleRxChar.writeValue(chunkBytes);
+      } catch (errResp) {
+        if (typeof bleRxChar.writeValueWithoutResponse === "function") {
+          await bleRxChar.writeValueWithoutResponse(chunkBytes);
+          return;
+        }
+        throw errResp;
+      }
+    }
+
+    async function rawWriteCommand(cleanCmd) {
+      const payload = `${cleanCmd}\n`;
+      if (!isAnyConnected()) {
+        appendLog("尚未连接设备");
+        return;
+      }
+      const encoder = new TextEncoder();
+      const encoded = encoder.encode(payload);
+
+      if (bleRxChar) {
+        const chunkSize = 20;
+        for (let offset = 0; offset < encoded.length; offset += chunkSize) {
+          const slice = encoded.slice(offset, offset + chunkSize);
+          await writeBleBytesWithFallback(slice);
+          if (offset + chunkSize < encoded.length) {
+            await new Promise((r) => setTimeout(r, 25));
+          }
+        }
+      }
+
+      if (serialWriter) {
+        await serialWriter.write(encoded);
+      }
+    }
+
+    function sendCommand(cmd, expectAck = true, ackTimeoutMs = 1500) {
+      const cleanCmd = cmd.trim();
+      if (!cleanCmd) return Promise.resolve();
+
+      writeQueue = writeQueue.then(async () => {
+        try {
+          await rawWriteCommand(cleanCmd);
+          appendLog(`-> ${cleanCmd}`);
+          if (expectAck) {
+            armAckWatch(cleanCmd, ackTimeoutMs);
+          }
+        } catch (err) {
+          appendLog(`发送失败 (${cleanCmd}): ${err && err.message ? err.message : err}`);
+        }
+      });
+
+      return writeQueue;
+    }
+
+    function sanitizeEnglishMessage(raw) {
+      return raw
+        .replace(/[^A-Za-z0-9 .,!?-]/g, "")
+        .toUpperCase()
+        .trim()
+        .slice(0, 14);
+    }
+
+    function sendEnglishMessage() {
+      const cleaned = sanitizeEnglishMessage(msgInput.value);
+      if (!cleaned) {
+        appendLog("请输入可显示的字符（英文字母、数字、空格或常见符号，最多 14 个字符）");
+        return;
+      }
+      sendCommand(`MSG:${cleaned}`, true, 5000);
+      msgInput.value = "";
+    }
+
+    async function connectBle() {
+      if (!navigator.bluetooth) {
+        appendLog("当前浏览器不支持 Web Bluetooth（建议使用桌面端 Chrome / Edge 通过 HTTPS 访问）");
+        return;
+      }
+      try {
+        clearAckWatch();
+        appendLog("1/5 正在扫描 micro:bit 蓝牙广播...");
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: "BBC micro:bit" }],
+          optionalServices: [UART_SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener("gattserverdisconnected", () => {
+          bleRxChar = null;
+          bleTxChar = null;
+          bleLineBuffer = "";
+          clearAckWatch();
+          appendLog("蓝牙连接已断开（GATT disconnected）");
+          setConnectionUI(serialWriter ? "已连接 USB 串口" : "未连接");
+        });
+
+        appendLog(`2/5 已选择 ${bleDevice.name || "BBC micro:bit"}，正在连接 GATT...`);
+        const server = await bleDevice.gatt.connect();
+
+        appendLog("3/5 正在获取 UART 服务...");
+        const service = await server.getPrimaryService(UART_SERVICE_UUID);
+
+        appendLog("4/5 正在获取 RX / TX 特征值...");
+        bleRxChar = await service.getCharacteristic(UART_RX_CHAR_UUID);
+        bleTxChar = await service.getCharacteristic(UART_TX_CHAR_UUID);
+
+        appendLog("5/5 正在开启 TX 通知...");
+        await bleTxChar.startNotifications();
+        bleTxChar.addEventListener("characteristicvaluechanged", onBleNotify);
+
+        setConnectionUI(`已连接 BLE (${bleDevice.name || "micro:bit"})`);
+        appendLog(`蓝牙 UART 就绪：${bleDevice.name || "micro:bit"}`);
+        await sendCommand("PING", true);
+        await sendCommand("STATUS", true);
+      } catch (err) {
+        bleRxChar = null;
+        bleTxChar = null;
+        clearAckWatch();
+        setConnectionUI(serialWriter ? "已连接 USB 串口" : "未连接");
+        appendLog(`蓝牙流程中断：${err && err.message ? err.message : err}`);
+      }
+    }
+
+    async function readSerialLoop() {
+      const decoder = new TextDecoder();
+      serialKeepReading = true;
+      while (serialPort && serialPort.readable && serialKeepReading) {
+        serialReader = serialPort.readable.getReader();
+        try {
+          while (true) {
+            const { value, done } = await serialReader.read();
+            if (done) break;
+            if (value) {
+              serialLineBuffer += decoder.decode(value);
+              const lines = serialLineBuffer.split("\n");
+              serialLineBuffer = lines.pop() || "";
+              for (const l of lines) {
+                handleIncomingLine(l);
+              }
+            }
+          }
+        } catch (err) {
+          if (serialKeepReading) {
+            appendLog(`串口读取错误：${err.message || err}`);
+          }
+        } finally {
+          serialReader.releaseLock();
+          serialReader = null;
+        }
+      }
+    }
+
+    async function connectSerial() {
+      if (!("serial" in navigator)) {
+        appendLog("当前浏览器不支持 WebSerial");
+        return;
+      }
+      try {
+        clearAckWatch();
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 115200 });
+        serialWriter = serialPort.writable.getWriter();
+        setConnectionUI("已连接 USB 串口");
+        appendLog("USB 串口已连接 (115200)");
+        readSerialLoop();
+        await sendCommand("PING", true);
+        await sendCommand("STATUS", true);
+      } catch (err) {
+        appendLog(`串口连接失败：${err && err.message ? err.message : err}`);
+      }
+    }
+
+    async function disconnectAll() {
+      clearAckWatch();
+      syncLocalCountdown(false);
+      isRunning = false;
+      renderTimerUI();
+
+      if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+        try { bleDevice.gatt.disconnect(); } catch (_) {}
+      }
+      bleRxChar = null;
+      bleTxChar = null;
+
+      serialKeepReading = false;
+      if (serialReader) {
+        try { await serialReader.cancel(); } catch (_) {}
+      }
+      if (serialWriter) {
+        try { serialWriter.releaseLock(); } catch (_) {}
+        serialWriter = null;
+      }
+      if (serialPort) {
+        try { await serialPort.close(); } catch (_) {}
+        serialPort = null;
+      }
+
+      setConnectionUI("未连接");
+      appendLog("已断开连接");
+    }
+
+    btnBleConnect.addEventListener("click", connectBle);
+    btnSerialConnect.addEventListener("click", connectSerial);
+    btnDisconnect.addEventListener("click", disconnectAll);
+    btnPing.addEventListener("click", () => sendCommand("PING", true));
+    btnStatus.addEventListener("click", () => sendCommand("STATUS", true));
+    btnSendMsg.addEventListener("click", sendEnglishMessage);
+    msgInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !btnSendMsg.disabled) {
+        sendEnglishMessage();
+      }
+    });
+    btnClearLog.addEventListener("click", () => { logBox.textContent = ""; });
+
+    ctrlButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cmd = btn.getAttribute("data-cmd");
+        if (cmd) sendCommand(cmd, true);
+      });
+    });
+
+    renderTimerUI();
+    setConnectionUI("未连接");
+  </script>
+</body>
+</html>
